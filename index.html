@@ -35,7 +35,6 @@
       gap: 12px;
     }
 
-    /* Barra superiore discreta solo per chi configura il telefono */
     .top-bar {
       display: flex;
       justify-content: flex-end;
@@ -45,7 +44,7 @@
 
     .settings-trigger {
       background: #1a1a1a;
-      color: #777777;
+      color: #999999;
       border: 1px solid #333333;
       border-radius: 10px;
       padding: 8px 14px;
@@ -53,7 +52,6 @@
       cursor: pointer;
     }
 
-    /* Pulsante gigante ad alto contrasto */
     #mainBtn {
       flex: 1;
       width: 100%;
@@ -74,21 +72,18 @@
       transform: scale(0.98);
     }
 
-    /* Stato 1: Pronto a scattare (Giallo su Nero) */
     #mainBtn.state-idle {
       background-color: #FFD600;
       color: #000000;
       border-color: #ffffff;
     }
 
-    /* Stato 2: Elaborazione con Gemini (Blu ad alto contrasto) */
     #mainBtn.state-loading {
       background-color: #0044CC;
       color: #ffffff;
       border-color: #FFD600;
     }
 
-    /* Stato 3: Lettura in corso - tocca per fermare (Rosso ad alto contrasto) */
     #mainBtn.state-speaking {
       background-color: #D50000;
       color: #ffffff;
@@ -114,14 +109,13 @@
       opacity: 0.9;
     }
 
-    /* Pannello Impostazioni (visibile solo al configuratore) */
     .modal {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.95);
+      background: rgba(0, 0, 0, 0.96);
       display: none;
       flex-direction: column;
-      padding: 24px;
+      padding: 22px;
       overflow-y: auto;
       z-index: 100;
     }
@@ -132,12 +126,13 @@
 
     .modal h2 {
       margin-top: 0;
+      margin-bottom: 16px;
       color: #FFD600;
       font-size: 24px;
     }
 
     .field {
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -150,12 +145,13 @@
     }
 
     .field input, .field select {
-      padding: 14px;
+      padding: 13px;
       font-size: 16px;
       border-radius: 10px;
       border: 1px solid #555555;
       background: #1a1a1a;
       color: #ffffff;
+      user-select: text;
     }
 
     .field small {
@@ -166,12 +162,12 @@
     .modal-actions {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      margin-top: 10px;
+      gap: 10px;
+      margin-top: 6px;
     }
 
     .btn-save {
-      padding: 16px;
+      padding: 15px;
       font-size: 18px;
       font-weight: 700;
       border-radius: 12px;
@@ -181,8 +177,19 @@
       cursor: pointer;
     }
 
-    .btn-secondary {
+    .btn-diag {
       padding: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: 12px;
+      border: 2px solid #4da3ff;
+      background: #0d2a4d;
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      padding: 13px;
       font-size: 16px;
       font-weight: 600;
       border-radius: 12px;
@@ -190,6 +197,42 @@
       background: #222222;
       color: #ffffff;
       cursor: pointer;
+    }
+
+    /* Riquadro risultato diagnosi */
+    .diag-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+      display: none;
+    }
+
+    .diag-box.visible {
+      display: block;
+    }
+
+    .diag-box.ok {
+      background: #0f3318;
+      border: 1px solid #2ecc71;
+      color: #c8f7d6;
+    }
+
+    .diag-box.err {
+      background: #3b0f12;
+      border: 1px solid #ff5252;
+      color: #ffd6d6;
+    }
+
+    .diag-box.info {
+      background: #1a2233;
+      border: 1px solid #4da3ff;
+      color: #d6e8ff;
     }
   </style>
 </head>
@@ -205,45 +248,45 @@
       <span class="btn-sub" id="btnSub">Tocca qui per fare la foto</span>
     </button>
 
-    <!-- Apre direttamente la fotocamera posteriore dello smartphone -->
     <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden />
   </div>
 
-  <!-- Pannello di configurazione iniziale -->
   <div id="settingsModal" class="modal" role="dialog" aria-modal="true">
-    <h2>Configurazione iniziale</h2>
+    <h2>Configurazione e Diagnosi</h2>
 
     <div class="field">
       <label for="apiKeyInput">Chiave API Gemini (da Google AI Studio)</label>
-      <input id="apiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+      <input id="apiKeyInput" type="text" placeholder="AIza..." autocomplete="off" spellcheck="false" />
       <small>Salvata solo su questo telefono, mai condivisa online.</small>
     </div>
 
     <div class="field">
       <label for="modelInput">Modello Gemini</label>
-      <input id="modelInput" type="text" value="gemini-2.5-flash" />
-      <small>Consigliato: gemini-2.5-flash (oppure gemini-2.5-flash-lite)</small>
+      <input id="modelInput" type="text" value="gemini-2.5-flash" autocomplete="off" spellcheck="false" />
+      <small>Es: gemini-2.5-flash oppure gemini-2.5-flash-lite</small>
     </div>
 
     <div class="field">
       <label for="rateInput">Velocità voce: <span id="rateValue">0.85</span>x</label>
       <input id="rateInput" type="range" min="0.6" max="1.2" step="0.05" value="0.85" />
-      <small>0.85x è leggermente più lenta e chiara dello standard.</small>
     </div>
 
     <div class="field">
       <label for="modeInput">Tipo di lettura</label>
       <select id="modeInput">
         <option value="full">Leggi tutto il testo fedelmente</option>
-        <option value="summary">Fai un riassunto semplice (ideale per bollette/lettere)</option>
+        <option value="summary">Fai un riassunto semplice (bollette/lettere)</option>
       </select>
     </div>
 
     <div class="modal-actions">
+      <button id="diagBtn" class="btn-diag" type="button">🩺 Testa connessione Gemini</button>
       <button id="testVoiceBtn" class="btn-secondary" type="button">🔊 Prova la voce</button>
       <button id="saveSettingsBtn" class="btn-save" type="button">Salva e torna al pulsante</button>
       <button id="closeSettingsBtn" class="btn-secondary" type="button">Annulla</button>
     </div>
+
+    <div id="diagBox" class="diag-box" aria-live="polite"></div>
   </div>
 
   <script>
@@ -258,6 +301,8 @@
     const saveSettingsBtn = document.getElementById("saveSettingsBtn");
     const closeSettingsBtn = document.getElementById("closeSettingsBtn");
     const testVoiceBtn = document.getElementById("testVoiceBtn");
+    const diagBtn = document.getElementById("diagBtn");
+    const diagBox = document.getElementById("diagBox");
 
     const apiKeyInput = document.getElementById("apiKeyInput");
     const modelInput = document.getElementById("modelInput");
@@ -265,12 +310,12 @@
     const rateValue = document.getElementById("rateValue");
     const modeInput = document.getElementById("modeInput");
 
-    let appState = "idle"; // "idle" | "loading" | "speaking"
+    let appState = "idle";
     let sessionId = 0;
     let abortController = null;
     let italianVoice = null;
+    let lastPhotoError = "";
 
-    // Carica voce italiana migliore disponibile sul telefono
     function loadVoices() {
       const voices = window.speechSynthesis.getVoices();
       italianVoice =
@@ -283,14 +328,18 @@
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
 
-    // Impostazioni salvate in localStorage
     function getConfig() {
       return {
-        apiKey: localStorage.getItem("gemini_api_key") || "",
-        model: localStorage.getItem("gemini_model") || "gemini-2.5-flash",
+        apiKey: (localStorage.getItem("gemini_api_key") || "").trim(),
+        model: (localStorage.getItem("gemini_model") || "gemini-2.5-flash").trim(),
         rate: parseFloat(localStorage.getItem("voice_rate") || "0.85"),
         mode: localStorage.getItem("read_mode") || "full"
       };
+    }
+
+    function showDiag(type, text) {
+      diagBox.className = "diag-box visible " + type;
+      diagBox.textContent = text;
     }
 
     function setUIState(state) {
@@ -339,7 +388,6 @@
       window.speechSynthesis.speak(u);
     }
 
-    // Legge testi lunghi frase per frase per evitare interruzioni su Chrome Android
     function speakLongText(rawText, currentSession) {
       const cleaned = rawText.replace(/[*#_`~]/g, "").trim();
       const chunks = cleaned.match(/[^.!?\n]+[.!?\n]*/g) || [cleaned];
@@ -380,7 +428,6 @@
       speakNext();
     }
 
-    // Comprime la foto lato telefono (max 1600px) per velocizzare l'invio a Gemini
     function compressImageToBase64(file, maxDim = 1600, quality = 0.82) {
       return new Promise((resolve, reject) => {
         const objectUrl = URL.createObjectURL(file);
@@ -388,34 +435,73 @@
 
         img.onload = () => {
           URL.revokeObjectURL(objectUrl);
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
+          try {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
             }
+
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+
+            const dataUrl = canvas.toDataURL("image/jpeg", quality);
+            resolve(dataUrl.split(",")[1]);
+          } catch (e) {
+            reject(new Error("Errore compressione canvas: " + e.message));
           }
-
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, width, height);
-
-          const dataUrl = canvas.toDataURL("image/jpeg", quality);
-          resolve(dataUrl.split(",")[1]);
         };
 
-        img.onerror = (err) => {
+        img.onerror = () => {
           URL.revokeObjectURL(objectUrl);
-          reject(err);
+          reject(new Error("Impossibile decodificare l'immagine scattata (" + (file.type || "tipo sconosciuto") + ")"));
         };
 
         img.src = objectUrl;
       });
+    }
+
+    async function callGeminiAPI({ apiKey, model, parts, signal }) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const response = await fetch(url, {
+        method: "POST",
+        signal,
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          contents: [{ parts }]
+        })
+      });
+
+      const rawText = await response.text();
+      let data = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch (_) {}
+
+      if (!response.ok) {
+        const apiStatus = data?.error?.status ? ` (${data.error.status})` : "";
+        const apiMsg = data?.error?.message || rawText.slice(0, 300) || "Nessun dettaglio";
+        throw new Error(`HTTP ${response.status}${apiStatus}: ${apiMsg}`);
+      }
+
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "sconosciuto";
+        throw new Error(`Risposta vuota da Gemini (motivo: ${reason})`);
+      }
+
+      return text;
     }
 
     async function askGemini(base64Image, currentSession) {
@@ -426,45 +512,25 @@
           : "Leggi tutto il testo nella pagina in italiano in modo fluido e naturale. Segui l'ordine logico delle colonne. Ignora numeri di pagina, intestazioni ripetitive e simboli decorativi. Non aggiungere commenti prima o dopo: restituisci solo il testo da leggere. Se la foto è sfocata o non c'è testo leggibile, rispondi solo: Non riesco a leggere bene la pagina, prova a scattare di nuovo.";
 
       abortController = new AbortController();
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
-      const response = await fetch(url, {
-        method: "POST",
+      const text = await callGeminiAPI({
+        apiKey,
+        model,
         signal: abortController.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                {
-                  inline_data: {
-                    mime_type: "image/jpeg",
-                    data: base64Image
-                  }
-                }
-              ]
+        parts: [
+          { text: prompt },
+          {
+            inline_data: {
+              mime_type: "image/jpeg",
+              data: base64Image
             }
-          ]
-        })
+          }
+        ]
       });
 
-      if (!response.ok) {
-        throw new Error("HTTP " + response.status);
-      }
-
-      const data = await response.json();
       if (currentSession !== sessionId) return null;
-
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error("Risposta vuota");
       return text;
     }
 
-    // Azione principale del pulsante gigante
     mainBtn.addEventListener("click", () => {
       vibrate(50);
 
@@ -483,36 +549,38 @@
       cameraInput.click();
     });
 
-    // Quando torna dalla fotocamera con la foto scattata
     cameraInput.addEventListener("change", async (event) => {
       const file = event.target.files?.[0];
       if (!file) return;
 
       const currentSession = ++sessionId;
+      let phase = "preparazione foto";
       setUIState("loading");
       vibrate([40, 60, 40]);
 
-      // Sblocca subito l'audio del browser e rassicura chi usa il telefono
       speakShort("Foto ricevuta, un attimo che leggo.");
 
       try {
+        phase = "compressione foto";
         const base64Image = await compressImageToBase64(file);
         if (currentSession !== sessionId) return;
 
+        phase = "richiesta a Gemini";
         const text = await askGemini(base64Image, currentSession);
         if (!text || currentSession !== sessionId) return;
 
+        lastPhotoError = "";
         speakLongText(text, currentSession);
       } catch (err) {
         if (currentSession !== sessionId) return;
         console.error(err);
+        lastPhotoError = `[Fase: ${phase}]\n${err.message || String(err)}`;
         vibrate([120, 80, 120]);
         setUIState("idle");
-        speakShort("Non sono riuscito a leggere la pagina. Controlla la connessione e riprova.");
+        speakShort("Non sono riuscito a leggere la pagina. Apri le impostazioni per vedere l'errore.");
       }
     });
 
-    // Gestione Impostazioni
     function openSettings() {
       stopEverything(false);
       const cfg = getConfig();
@@ -521,8 +589,40 @@
       rateInput.value = cfg.rate;
       rateValue.textContent = cfg.rate.toFixed(2);
       modeInput.value = cfg.mode;
+
+      if (lastPhotoError) {
+        showDiag("err", "Ultimo errore durante una foto:\n" + lastPhotoError);
+      } else {
+        diagBox.className = "diag-box";
+        diagBox.textContent = "";
+      }
+
       settingsModal.classList.add("open");
     }
+
+    // Tasto di diagnosi: testa direttamente i valori scritti nei campi
+    diagBtn.addEventListener("click", async () => {
+      const apiKey = apiKeyInput.value.trim();
+      const model = modelInput.value.trim() || "gemini-2.5-flash";
+
+      if (!apiKey) {
+        showDiag("err", "Inserisci prima la Chiave API Gemini nel campo qui sopra.");
+        return;
+      }
+
+      showDiag("info", `Test in corso su "${model}"...\nChiave: ${apiKey.slice(0, 6)}... (${apiKey.length} caratteri)`);
+
+      try {
+        const reply = await callGeminiAPI({
+          apiKey,
+          model,
+          parts: [{ text: "Rispondi esattamente con la parola: OK" }]
+        });
+        showDiag("ok", `✅ Connessione riuscita!\nModello: ${model}\nRisposta Gemini: ${reply.trim()}\n\nRicorda di premere "Salva e torna al pulsante".`);
+      } catch (err) {
+        showDiag("err", `❌ Test fallito\nModello: ${model}\nDettaglio:\n${err.message || String(err)}`);
+      }
+    });
 
     rateInput.addEventListener("input", () => {
       rateValue.textContent = parseFloat(rateInput.value).toFixed(2);
@@ -548,7 +648,6 @@
       speakShort("Impostazioni salvate. Tocca lo schermo per leggere una pagina.");
     });
 
-    // Alla prima apertura senza chiave API mostra subito la configurazione
     if (!getConfig().apiKey) {
       openSettings();
     }
