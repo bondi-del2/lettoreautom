@@ -199,7 +199,6 @@
       cursor: pointer;
     }
 
-    /* Riquadro risultato diagnosi */
     .diag-box {
       margin-top: 14px;
       padding: 14px;
@@ -315,6 +314,13 @@
     let abortController = null;
     let italianVoice = null;
     let lastPhotoError = "";
+    let lastReadInfo = "";
+
+    // Riferimenti globali per evitare il blocco della voce e lo standby
+    let activeUtterance = null;
+    let watchdogTimer = null;
+    let nextChunkTimer = null;
+    let wakeLock = null;
 
     function loadVoices() {
       const voices = window.speechSynthesis.getVoices();
@@ -327,6 +333,37 @@
     if (window.speechSynthesis.onvoiceschanged !== undefined) {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
+
+    // Impedisce allo schermo di spegnersi durante elaborazione e lettura
+    async function acquireWakeLock() {
+      try {
+        if ("wakeLock" in navigator && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => {
+            wakeLock = null;
+          });
+        }
+      } catch (err) {
+        console.warn("WakeLock non disponibile:", err);
+      }
+    }
+
+    async function releaseWakeLock() {
+      try {
+        if (wakeLock) {
+          await wakeLock.release();
+          wakeLock = null;
+        }
+      } catch (_) {
+        wakeLock = null;
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && (appState === "loading" || appState === "speaking")) {
+        acquireWakeLock();
+      }
+    });
 
     function getConfig() {
       return {
@@ -365,16 +402,30 @@
       if (navigator.vibrate) navigator.vibrate(pattern);
     }
 
+    function clearSpeechTimers() {
+      if (watchdogTimer) {
+        clearInterval(watchdogTimer);
+        watchdogTimer = null;
+      }
+      if (nextChunkTimer) {
+        clearTimeout(nextChunkTimer);
+        nextChunkTimer = null;
+      }
+    }
+
     function stopEverything(announce = false) {
       sessionId++;
+      clearSpeechTimers();
+      activeUtterance = null;
       if (abortController) {
         abortController.abort();
         abortController = null;
       }
       window.speechSynthesis.cancel();
+      releaseWakeLock();
       setUIState("idle");
       if (announce) {
-        speakShort("Lettura fermata");
+        setTimeout(() => speakShort("Lettura fermata"), 80);
       }
     }
 
@@ -382,50 +433,134 @@
       window.speechSynthesis.cancel();
       const { rate } = getConfig();
       const u = new SpeechSynthesisUtterance(text);
+      activeUtterance = u;
       u.lang = "it-IT";
       u.rate = rate;
       if (italianVoice) u.voice = italianVoice;
       window.speechSynthesis.speak(u);
     }
 
-    function speakLongText(rawText, currentSession) {
-      const cleaned = rawText.replace(/[*#_`~]/g, "").trim();
-      const chunks = cleaned.match(/[^.!?\n]+[.!?\n]*/g) || [cleaned];
-      const { rate } = getConfig();
+    // Spezza il testo in blocchi brevi (max 150 caratteri) compatibili con Android Chrome
+    function splitTextIntoChunks(rawText, maxLen = 150) {
+      const cleaned = rawText
+        .replace(/[*#_`~]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
 
+      if (!cleaned) return [];
+
+      const rawSentences = cleaned.match(/[^.!?;]+[.!?;]?/g) || [cleaned];
+      const chunks = [];
+
+      for (let sentence of rawSentences) {
+        sentence = sentence.trim();
+        if (!sentence) continue;
+
+        while (sentence.length > maxLen) {
+          let cut = sentence.lastIndexOf(",", maxLen);
+          if (cut < maxLen * 0.4) {
+            cut = sentence.lastIndexOf(" ", maxLen);
+          }
+          if (cut <= 0) {
+            cut = maxLen;
+          } else {
+            cut += 1;
+          }
+          const piece = sentence.slice(0, cut).trim();
+          if (piece) chunks.push(piece);
+          sentence = sentence.slice(cut).trim();
+        }
+
+        if (sentence) chunks.push(sentence);
+      }
+
+      return chunks.filter((c) => /[a-zA-Z0-9À-ÿ]/.test(c));
+    }
+
+    function speakLongText(rawText, currentSession) {
+      const chunks = splitTextIntoChunks(rawText, 150);
+      if (chunks.length === 0) {
+        releaseWakeLock();
+        setUIState("idle");
+        return;
+      }
+
+      const { rate } = getConfig();
+      clearSpeechTimers();
       window.speechSynthesis.cancel();
+      acquireWakeLock();
       setUIState("speaking");
+
+      lastReadInfo = `Ultima pagina: ${rawText.length} caratteri divisi in ${chunks.length} blocchi.\nSchermo sempre attivo (Wake Lock): ${"wakeLock" in navigator ? "supportato" : "non supportato dal browser"}`;
 
       let index = 0;
 
       function speakNext() {
         if (currentSession !== sessionId) return;
+        clearSpeechTimers();
+
         if (index >= chunks.length) {
+          activeUtterance = null;
+          releaseWakeLock();
           setUIState("idle");
           return;
         }
 
-        const part = chunks[index].trim();
+        const part = chunks[index];
         index++;
-        if (!part) {
-          speakNext();
-          return;
-        }
 
         const u = new SpeechSynthesisUtterance(part);
+        activeUtterance = u; // Impedisce a Chrome di rimuovere la voce dalla memoria
         u.lang = "it-IT";
         u.rate = rate;
         if (italianVoice) u.voice = italianVoice;
 
-        u.onend = () => speakNext();
-        u.onerror = () => {
-          if (currentSession === sessionId) setUIState("idle");
+        let done = false;
+        let started = false;
+        const startedAt = Date.now();
+
+        const advance = () => {
+          if (done || currentSession !== sessionId) return;
+          done = true;
+          clearSpeechTimers();
+          nextChunkTimer = setTimeout(speakNext, 80);
         };
+
+        u.onstart = () => {
+          started = true;
+        };
+
+        u.onend = () => {
+          advance();
+        };
+
+        u.onerror = (e) => {
+          if (e && (e.error === "interrupted" || e.error === "canceled")) return;
+          advance();
+        };
+
+        // Controllore anti-blocco: se Chrome finisce senza avvisare, forza il blocco successivo
+        watchdogTimer = setInterval(() => {
+          if (done || currentSession !== sessionId) {
+            clearInterval(watchdogTimer);
+            watchdogTimer = null;
+            return;
+          }
+          const elapsed = Date.now() - startedAt;
+          const isBusy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+
+          if (started && !isBusy && elapsed > 800) {
+            advance();
+          } else if (!started && !isBusy && elapsed > 6000) {
+            advance();
+          }
+        }, 700);
 
         window.speechSynthesis.speak(u);
       }
 
-      speakNext();
+      // Breve pausa dopo cancel() per evitare che Chrome salti il primo blocco
+      nextChunkTimer = setTimeout(speakNext, 120);
     }
 
     function compressImageToBase64(file, maxDim = 1600, quality = 0.82) {
@@ -556,6 +691,7 @@
       const currentSession = ++sessionId;
       let phase = "preparazione foto";
       setUIState("loading");
+      acquireWakeLock();
       vibrate([40, 60, 40]);
 
       speakShort("Foto ricevuta, un attimo che leggo.");
@@ -575,6 +711,7 @@
         if (currentSession !== sessionId) return;
         console.error(err);
         lastPhotoError = `[Fase: ${phase}]\n${err.message || String(err)}`;
+        releaseWakeLock();
         vibrate([120, 80, 120]);
         setUIState("idle");
         speakShort("Non sono riuscito a leggere la pagina. Apri le impostazioni per vedere l'errore.");
@@ -592,6 +729,8 @@
 
       if (lastPhotoError) {
         showDiag("err", "Ultimo errore durante una foto:\n" + lastPhotoError);
+      } else if (lastReadInfo) {
+        showDiag("info", lastReadInfo);
       } else {
         diagBox.className = "diag-box";
         diagBox.textContent = "";
@@ -600,7 +739,6 @@
       settingsModal.classList.add("open");
     }
 
-    // Tasto di diagnosi: testa direttamente i valori scritti nei campi
     diagBtn.addEventListener("click", async () => {
       const apiKey = apiKeyInput.value.trim();
       const model = modelInput.value.trim() || "gemini-2.5-flash";
